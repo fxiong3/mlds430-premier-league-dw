@@ -1,10 +1,12 @@
 # dbt connection profile.
-#   dev  -> local DuckDB file (no credentials, used for development + CI + demo)
-#   prod -> Snowflake (credentials read from environment variables / .env)
+#   dev     -> local DuckDB file (no credentials; development + CI + demo)
+#   prod    -> Snowflake via key-pair auth (recommended, matches HW3/HW4)
+#   prod_pw -> Snowflake via password auth (fallback)
 #
-# Run with this profiles dir explicitly, e.g. from the dbt project directory:
+# Run from the dbt project directory with this profiles dir, e.g.:
 #   dbt build --profiles-dir . --target dev
-#   dbt build --profiles-dir . --target prod
+#   dbt build --profiles-dir . --target prod       # key-pair
+#   dbt build --profiles-dir . --target prod_pw     # password
 premier_league:
   target: dev
   outputs:
@@ -18,7 +20,19 @@ premier_league:
       type: snowflake
       account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
       user: "{{ env_var('SNOWFLAKE_USER') }}"
-      password: "{{ env_var('SNOWFLAKE_PASSWORD') }}"
+      private_key_path: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PATH', '') }}"
+      private_key_passphrase: "{{ env_var('SNOWFLAKE_PRIVATE_KEY_PASSPHRASE', '') }}"
+      role: "{{ env_var('SNOWFLAKE_ROLE', 'ACCOUNTADMIN') }}"
+      database: "{{ env_var('SNOWFLAKE_DATABASE', 'PREMIER_LEAGUE') }}"
+      warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', 'COMPUTE_WH') }}"
+      schema: "{{ env_var('SNOWFLAKE_SCHEMA', 'ANALYTICS') }}"
+      threads: 4
+
+    prod_pw:
+      type: snowflake
+      account: "{{ env_var('SNOWFLAKE_ACCOUNT') }}"
+      user: "{{ env_var('SNOWFLAKE_USER') }}"
+      password: "{{ env_var('SNOWFLAKE_PASSWORD', '') }}"
       role: "{{ env_var('SNOWFLAKE_ROLE', 'ACCOUNTADMIN') }}"
       database: "{{ env_var('SNOWFLAKE_DATABASE', 'PREMIER_LEAGUE') }}"
       warehouse: "{{ env_var('SNOWFLAKE_WAREHOUSE', 'COMPUTE_WH') }}"

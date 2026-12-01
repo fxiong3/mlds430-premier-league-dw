@@ -11,6 +11,9 @@ venv/
 !.env.example
 **/profiles.local.yml
 .dbt/
+secrets/
+*.p8
+*.pem
 
 # Data (raw + local warehouse are reproducible, not versioned)
 data/raw/*.csv

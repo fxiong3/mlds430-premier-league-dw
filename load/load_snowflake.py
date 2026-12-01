@@ -1,13 +1,10 @@
 """Load the raw match CSV into Snowflake ``RAW.MATCHES`` (prod target).
 
-Reads Snowflake credentials from environment variables (see ``.env.example``),
-creates the database / RAW schema if needed, and (re)creates ``RAW.MATCHES``
-from the extracted CSV. Column identifiers are UPPERCASE so the dbt models are
-portable between Snowflake and the local DuckDB dev target.
-
-Environment variables:
-    SNOWFLAKE_ACCOUNT, SNOWFLAKE_USER, SNOWFLAKE_PASSWORD,
-    SNOWFLAKE_ROLE, SNOWFLAKE_WAREHOUSE, SNOWFLAKE_DATABASE, SNOWFLAKE_SCHEMA
+Reads connection settings from environment variables (see ``.env.example``) and
+connects via ``load/snowflake_conn.py`` (key-pair or password auth). Creates the
+database / RAW schema if needed and (re)creates ``RAW.MATCHES`` from the
+extracted CSV. Column identifiers are UPPERCASE so the dbt models are portable
+between Snowflake and the local DuckDB dev target.
 
 Run:
     python load/load_snowflake.py
@@ -22,37 +19,19 @@ from pathlib import Path
 
 import pandas as pd
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from snowflake_conn import connect  # noqa: E402
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(message)s")
 logger = logging.getLogger("load_snowflake")
 
 RAW_SCHEMA = "RAW"
 RAW_TABLE = "MATCHES"
 
-REQUIRED_ENV = ("SNOWFLAKE_ACCOUNT", "SNOWFLAKE_USER", "SNOWFLAKE_PASSWORD")
-
-
-def _config() -> dict[str, str]:
-    missing = [key for key in REQUIRED_ENV if not os.environ.get(key)]
-    if missing:
-        raise EnvironmentError(
-            "Missing required Snowflake env vars: "
-            + ", ".join(missing)
-            + ". Copy .env.example to .env and fill it in."
-        )
-    return {
-        "account": os.environ["SNOWFLAKE_ACCOUNT"],
-        "user": os.environ["SNOWFLAKE_USER"],
-        "password": os.environ["SNOWFLAKE_PASSWORD"],
-        "role": os.environ.get("SNOWFLAKE_ROLE", "ACCOUNTADMIN"),
-        "warehouse": os.environ.get("SNOWFLAKE_WAREHOUSE", "COMPUTE_WH"),
-        "database": os.environ.get("SNOWFLAKE_DATABASE", "PREMIER_LEAGUE"),
-    }
-
 
 def load(raw_path: Path) -> int:
     # Imported lazily so the rest of the repo (extract, dbt, tests) does not
     # require the Snowflake driver to be installed.
-    import snowflake.connector
     from snowflake.connector.pandas_tools import write_pandas
 
     if not raw_path.exists():
@@ -60,21 +39,15 @@ def load(raw_path: Path) -> int:
             f"Raw file {raw_path} not found. Run extract/extract.py first."
         )
 
-    cfg = _config()
+    database = os.environ.get("SNOWFLAKE_DATABASE", "PREMIER_LEAGUE")
     frame = pd.read_csv(raw_path)
     frame.columns = [c.upper() for c in frame.columns]
 
-    conn = snowflake.connector.connect(
-        account=cfg["account"],
-        user=cfg["user"],
-        password=cfg["password"],
-        role=cfg["role"],
-        warehouse=cfg["warehouse"],
-    )
+    conn = connect()
     try:
         cur = conn.cursor()
-        cur.execute(f"CREATE DATABASE IF NOT EXISTS {cfg['database']}")
-        cur.execute(f"USE DATABASE {cfg['database']}")
+        cur.execute(f"CREATE DATABASE IF NOT EXISTS {database}")
+        cur.execute(f"USE DATABASE {database}")
         cur.execute(f"CREATE SCHEMA IF NOT EXISTS {RAW_SCHEMA}")
         cur.execute(f"USE SCHEMA {RAW_SCHEMA}")
 
@@ -82,7 +55,7 @@ def load(raw_path: Path) -> int:
             conn,
             frame,
             table_name=RAW_TABLE,
-            database=cfg["database"],
+            database=database,
             schema=RAW_SCHEMA,
             auto_create_table=True,
             overwrite=True,
@@ -93,13 +66,7 @@ def load(raw_path: Path) -> int:
     finally:
         conn.close()
 
-    logger.info(
-        "Loaded %s rows into %s.%s.%s",
-        n_rows,
-        cfg["database"],
-        RAW_SCHEMA,
-        RAW_TABLE,
-    )
+    logger.info("Loaded %s rows into %s.%s.%s", n_rows, database, RAW_SCHEMA, RAW_TABLE)
     return int(n_rows)
 
 
