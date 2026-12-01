@@ -11,6 +11,7 @@ and do light aggregation in pandas, so the same code runs on both engines.
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 
 import pandas as pd
@@ -56,21 +57,18 @@ def _read_duckdb(table: str) -> pd.DataFrame:
 
 
 def _read_snowflake(table: str) -> pd.DataFrame:
-    import snowflake.connector
+    # Reuse the shared connection helper (key-pair or password auth), passing a
+    # getter that reads env first, then st.secrets.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "load"))
+    from snowflake_conn import connect  # noqa: PLC0415
 
     database = _secret("SNOWFLAKE_DATABASE", "PREMIER_LEAGUE")
     schema = _secret("SNOWFLAKE_SCHEMA", "ANALYTICS")
-    conn = snowflake.connector.connect(
-        account=_secret("SNOWFLAKE_ACCOUNT"),
-        user=_secret("SNOWFLAKE_USER"),
-        password=_secret("SNOWFLAKE_PASSWORD"),
-        role=_secret("SNOWFLAKE_ROLE", "ACCOUNTADMIN"),
-        warehouse=_secret("SNOWFLAKE_WAREHOUSE", "COMPUTE_WH"),
-        database=database,
-        schema=schema,
-    )
+    conn = connect(get=_secret)
     try:
-        df = conn.cursor().execute(f"SELECT * FROM {database}.{schema}.{table}").fetch_pandas_all()
+        df = conn.cursor().execute(
+            f"SELECT * FROM {database}.{schema}.{table}"
+        ).fetch_pandas_all()
     finally:
         conn.close()
     # Snowflake returns UPPERCASE column names; normalise to lower for the app.

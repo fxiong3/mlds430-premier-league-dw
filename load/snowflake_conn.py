@@ -14,13 +14,22 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from typing import Callable
 
 REQUIRED = ("SNOWFLAKE_ACCOUNT", "SNOWFLAKE_USER")
 
+# A settings getter: (key, default) -> value. Defaults to environment variables,
+# but the Streamlit app passes one that also reads st.secrets.
+Getter = Callable[..., "str | None"]
 
-def _private_key_bytes() -> bytes | None:
+
+def _env_get(key: str, default: str | None = None) -> str | None:
+    return os.environ.get(key, default)
+
+
+def _private_key_bytes(get: Getter) -> bytes | None:
     """Load the PEM private key and return DER bytes, or None if not configured."""
-    key_path = os.environ.get("SNOWFLAKE_PRIVATE_KEY_PATH")
+    key_path = get("SNOWFLAKE_PRIVATE_KEY_PATH")
     if not key_path:
         return None
 
@@ -30,7 +39,7 @@ def _private_key_bytes() -> bytes | None:
 
     from cryptography.hazmat.primitives import serialization
 
-    passphrase = os.environ.get("SNOWFLAKE_PRIVATE_KEY_PASSPHRASE")
+    passphrase = get("SNOWFLAKE_PRIVATE_KEY_PASSPHRASE")
     private_key = serialization.load_pem_private_key(
         path.read_bytes(),
         password=passphrase.encode() if passphrase else None,
@@ -42,28 +51,29 @@ def _private_key_bytes() -> bytes | None:
     )
 
 
-def connection_kwargs() -> dict[str, object]:
-    """Build the kwargs for snowflake.connector.connect() from the environment."""
-    missing = [key for key in REQUIRED if not os.environ.get(key)]
+def connection_kwargs(get: Getter | None = None) -> dict[str, object]:
+    """Build the kwargs for snowflake.connector.connect() from settings."""
+    get = get or _env_get
+    missing = [key for key in REQUIRED if not get(key)]
     if missing:
         raise EnvironmentError(
-            "Missing required Snowflake env vars: "
+            "Missing required Snowflake settings: "
             + ", ".join(missing)
             + ". Copy .env.example to .env and fill it in."
         )
 
     kwargs: dict[str, object] = {
-        "account": os.environ["SNOWFLAKE_ACCOUNT"],
-        "user": os.environ["SNOWFLAKE_USER"],
-        "role": os.environ.get("SNOWFLAKE_ROLE", "ACCOUNTADMIN"),
-        "warehouse": os.environ.get("SNOWFLAKE_WAREHOUSE", "COMPUTE_WH"),
+        "account": get("SNOWFLAKE_ACCOUNT"),
+        "user": get("SNOWFLAKE_USER"),
+        "role": get("SNOWFLAKE_ROLE", "ACCOUNTADMIN"),
+        "warehouse": get("SNOWFLAKE_WAREHOUSE", "COMPUTE_WH"),
     }
 
-    key_bytes = _private_key_bytes()
+    key_bytes = _private_key_bytes(get)
     if key_bytes is not None:
         kwargs["private_key"] = key_bytes
-    elif os.environ.get("SNOWFLAKE_PASSWORD"):
-        kwargs["password"] = os.environ["SNOWFLAKE_PASSWORD"]
+    elif get("SNOWFLAKE_PASSWORD"):
+        kwargs["password"] = get("SNOWFLAKE_PASSWORD")
     else:
         raise EnvironmentError(
             "No Snowflake auth configured. Set SNOWFLAKE_PRIVATE_KEY_PATH "
@@ -72,8 +82,8 @@ def connection_kwargs() -> dict[str, object]:
     return kwargs
 
 
-def connect():
+def connect(get: Getter | None = None):
     """Return an open Snowflake connection."""
     import snowflake.connector
 
-    return snowflake.connector.connect(**connection_kwargs())
+    return snowflake.connector.connect(**connection_kwargs(get))
