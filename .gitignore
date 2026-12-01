@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# Environment / secrets
+.env
+*.env
+!.env.example
+**/profiles.local.yml
+.dbt/
+
+# Data (raw + local warehouse are reproducible, not versioned)
+data/raw/*.csv
+data/*.duckdb
+data/*.duckdb.wal
+
+# dbt
+dbt/premier_league/target/
+dbt/premier_league/dbt_packages/
+dbt/premier_league/logs/
+dbt/premier_league/.user.yml
+
+# Streamlit
+.streamlit/secrets.toml
+
+# OS
+.DS_Store

@@ -1,0 +1,16 @@
+# Core pipeline
+pandas==2.3.3
+requests==2.34.2
+
+# Warehouse adapters
+duckdb==1.5.6                      # local dev / CI / demo target
+snowflake-connector-python[pandas]==3.18.1
+
+# Transformation
+dbt-core==1.9.11
+dbt-duckdb==1.9.6                  # dbt dev target
+dbt-snowflake==1.9.4              # dbt prod target
+
+# Visualization
+streamlit==1.65.0
+plotly==7.2.0

@@ -1,0 +1,24 @@
+version: 2
+
+models:
+  - name: int_team_matches
+    description: "One row per team per match (long format) with points and odds-implied expected points."
+    columns:
+      - name: team_match_id
+        description: "Surrogate key: md5(match_id, venue)."
+        data_tests:
+          - unique
+          - not_null
+      - name: venue
+        data_tests:
+          - accepted_values:
+              values: ["home", "away"]
+      - name: outcome
+        data_tests:
+          - accepted_values:
+              values: ["W", "D", "L"]
+      - name: points
+        data_tests:
+          - not_null
+          - accepted_values:
+              values: [0, 1, 3]

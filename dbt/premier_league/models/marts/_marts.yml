@@ -1,0 +1,41 @@
+version: 2
+
+models:
+  - name: fct_matches
+    description: "Match grain with odds-implied probabilities and expected vs actual points."
+    columns:
+      - name: match_id
+        data_tests:
+          - unique
+          - not_null
+      - name: prob_home_win
+        description: "Overround-adjusted implied probability of a home win."
+      - name: result
+        data_tests:
+          - accepted_values:
+              values: ["H", "D", "A"]
+
+  - name: fct_team_match
+    description: "Team-match grain with running cumulative actual and expected points."
+    columns:
+      - name: team_match_id
+        data_tests:
+          - unique
+          - not_null
+      - name: cumulative_points
+        data_tests:
+          - not_null
+
+  - name: fct_team_season
+    description: "Team-season totals: points, points vs expected, finishing efficiency."
+    columns:
+      - name: team_season_id
+        data_tests:
+          - unique
+          - not_null
+      - name: points
+        data_tests:
+          - not_null
+      - name: matches_played
+        data_tests:
+          - not_null

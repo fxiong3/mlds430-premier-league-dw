@@ -1,0 +1,13 @@
+version: 2
+
+sources:
+  - name: raw
+    description: "Raw English Premier League match rows pulled from football-data.co.uk."
+    database: "{{ env_var('SNOWFLAKE_DATABASE', 'PREMIER_LEAGUE') if target.type == 'snowflake' else target.database }}"
+    schema: "{{ 'RAW' if target.type == 'snowflake' else 'main' }}"
+    tables:
+      - name: matches
+        description: >
+          One row per match with original football-data column names
+          (FTHG, FTR, HST, B365H, ...) plus extraction metadata
+          (season, source_file, load_ts).

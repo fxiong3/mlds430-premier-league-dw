@@ -1,0 +1,26 @@
+version: 2
+
+models:
+  - name: stg_matches
+    description: "Cleaned, typed, de-duplicated match grain (one row per match)."
+    columns:
+      - name: match_id
+        description: "Surrogate key: md5(season, match_date, home_team, away_team)."
+        data_tests:
+          - unique
+          - not_null
+      - name: season
+        data_tests:
+          - not_null
+      - name: result
+        description: "Full-time result from the home team's perspective."
+        data_tests:
+          - not_null
+          - accepted_values:
+              values: ["H", "D", "A"]
+      - name: home_team
+        data_tests:
+          - not_null
+      - name: away_team
+        data_tests:
+          - not_null
