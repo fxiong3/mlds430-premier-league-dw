@@ -27,9 +27,14 @@ st.set_page_config(page_title="Premier League Data Warehouse", page_icon="⚽", 
 
 def main() -> None:
     st.title("⚽ Premier League — Odds, Home Advantage & Finishing")
+    serving = (
+        "Snowflake · PREMIER_LEAGUE.ANALYTICS"
+        if backend() == "snowflake"
+        else "local DuckDB dev copy"
+    )
     st.caption(
         "End-to-end pipeline: football-data.co.uk → Python → Snowflake → dbt → Streamlit. "
-        f"Serving from **{backend()}**."
+        f"Serving live from **{serving}**."
     )
 
     try:
@@ -39,17 +44,34 @@ def main() -> None:
         st.error(str(error))
         st.stop()
 
+    # A season is "complete" once all 20 teams have played their 38 games; the
+    # current season is still in progress, so default to the latest full one.
+    games_played = team_season.groupby("season")["matches_played"].min()
+    complete = {s for s, m in games_played.items() if m >= 38}
     seasons = sorted(team_season["season"].unique())
-    default_idx = seasons.index("2024-25") if "2024-25" in seasons else len(seasons) - 1
+    complete_seasons = [s for s in seasons if s in complete]
+    default_season = complete_seasons[-1] if complete_seasons else seasons[-1]
+
+    def season_label(s: str) -> str:
+        return s if s in complete else f"{s} (in progress, {int(games_played[s])}/38)"
 
     with st.sidebar:
         st.header("Filters")
-        season = st.selectbox("Season (drives the team charts)", seasons, index=default_idx)
+        season = st.selectbox(
+            "Season (drives the team charts)", seasons,
+            index=seasons.index(default_season), format_func=season_label,
+        )
+        if season not in complete:
+            st.warning(f"{season} is still in progress — team totals are partial.")
         st.markdown("---")
         st.metric("Seasons in warehouse", len(seasons))
         st.metric("Matches in warehouse", f"{len(matches):,}")
 
-    # ---- KPI row -----------------------------------------------------------
+    # ---- Headline + KPI row ------------------------------------------------
+    # Home-win share per season drives the fixed 2020-21 headline (the no-fans
+    # season); it stays put regardless of the season filter so the key finding
+    # is always on screen.
+    home_share = 100 * matches.assign(_h=matches["result"] == "H").groupby("season")["_h"].mean()
     season_matches = matches[matches["season"] == season]
     home_pct = 100 * (season_matches["result"] == "H").mean()
     season_teams = team_season[team_season["season"] == season]
@@ -57,15 +79,30 @@ def main() -> None:
     best_finish = season_teams.sort_values("goals_per_shot_on_target", ascending=False).iloc[0]
 
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric(f"Home win % ({season})", f"{home_pct:.1f}%")
-    c2.metric("Matches played", f"{len(season_matches):,}")
-    c3.metric("Beat the odds most", top_over["team"], f"+{top_over['points_vs_expected']:.1f} pts")
-    c4.metric("Best finisher", best_finish["team"], f"{best_finish['goals_per_shot_on_target']:.3f} G/SoT")
+    if "2020-21" in home_share.index:
+        others = home_share[[s for s in home_share.index if s in complete and s != "2020-21"]]
+        baseline = others.mean()
+        c1.metric(
+            "Home win % — 2020-21 (no fans)", f"{home_share['2020-21']:.1f}%",
+            delta=f"{home_share['2020-21'] - baseline:+.1f} pts vs other seasons",
+            delta_color="off",
+        )
+    else:
+        c1.metric(f"Home win % ({season})", f"{home_pct:.1f}%")
+    c2.metric(f"Home win % — {season}", f"{home_pct:.1f}%")
+    c3.metric(
+        "Beat the odds most", top_over["team"],
+        f"{top_over['points_vs_expected']:+.1f} pts vs odds", delta_color="off",
+    )
+    c4.metric(
+        "Best finisher", best_finish["team"],
+        f"{best_finish['goals_per_shot_on_target']:.3f} G/SoT", delta_color="off",
+    )
 
     st.markdown("---")
 
     # ---- Chart 1: home advantage over time ---------------------------------
-    st.subheader("1 · Home advantage over time")
+    st.subheader("1 · How big is home advantage — and did it vanish without fans?")
     st.markdown(
         "Share of home / draw / away results per season. **2020-21** is the clear "
         "outlier — the only season where away wins outnumber home wins."
@@ -75,11 +112,11 @@ def main() -> None:
     # ---- Charts 2 & 3 ------------------------------------------------------
     left, right = st.columns(2)
     with left:
-        st.subheader(f"2 · Who beat the bookmakers — {season}")
+        st.subheader(f"2 · Who beat the bookmakers? — {season}")
         st.markdown("Teams **above** the dashed line earned more points than their odds implied.")
         st.plotly_chart(charts.expected_vs_actual(team_season, season), use_container_width=True)
     with right:
-        st.subheader(f"3 · Finishing efficiency — {season}")
+        st.subheader(f"3 · Who finishes most clinically? — {season}")
         st.markdown("Goals scored per shot on target.")
         st.plotly_chart(charts.goals_per_shot(team_season, season), use_container_width=True)
 

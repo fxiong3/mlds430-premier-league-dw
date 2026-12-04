@@ -65,19 +65,14 @@ def _verify() -> None:
     import sys
 
     sys.path.insert(0, PROJECT_DIR)
-    import snowflake.connector  # noqa: PLC0415
+    # Reuse the shared helper so verify uses the SAME auth (key-pair by
+    # default) as load_snowflake and dbt --target prod. Hard-coding password
+    # auth here made the DAG fail under the project's recommended key-pair setup.
+    from load.snowflake_conn import connect  # noqa: PLC0415
 
     database = os.environ.get("SNOWFLAKE_DATABASE", "PREMIER_LEAGUE")
     schema = os.environ.get("SNOWFLAKE_SCHEMA", "ANALYTICS")
-    conn = snowflake.connector.connect(
-        account=os.environ["SNOWFLAKE_ACCOUNT"],
-        user=os.environ["SNOWFLAKE_USER"],
-        password=os.environ["SNOWFLAKE_PASSWORD"],
-        role=os.environ.get("SNOWFLAKE_ROLE", "ACCOUNTADMIN"),
-        warehouse=os.environ.get("SNOWFLAKE_WAREHOUSE", "COMPUTE_WH"),
-        database=database,
-        schema=schema,
-    )
+    conn = connect()
     try:
         rows = conn.cursor().execute(
             f"SELECT count(*) FROM {database}.{schema}.FCT_TEAM_SEASON"

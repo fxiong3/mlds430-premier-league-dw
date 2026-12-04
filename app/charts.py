@@ -34,45 +34,71 @@ def win_rate_by_season(matches: pd.DataFrame, highlight_season: str | None = Non
             text="2020-21: matches behind closed doors", showarrow=False,
             font=dict(size=11, color="#6b7280"),
         )
+    # A zero-width vrect is invisible on a categorical axis, so mark the selected
+    # season with a thick translucent vertical line instead.
     if highlight_season and highlight_season in set(grp["season"]):
-        fig.add_vrect(
-            x0=highlight_season, x1=highlight_season, line_width=0,
-            fillcolor="#fbbf24", opacity=0.25,
+        fig.add_vline(
+            x=highlight_season, line_width=16, line_color="#fbbf24", opacity=0.30,
         )
     fig.update_layout(
         yaxis_title="Share of matches (%)", xaxis_title="Season",
         legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0),
         margin=dict(t=40, b=10, l=10, r=10), height=380,
+        hovermode="x unified",
     )
+    fig.update_yaxes(ticksuffix="%")
     return fig
 
 
 def expected_vs_actual(team_season: pd.DataFrame, season: str) -> go.Figure:
     """Scatter: odds-implied expected points vs actual points for one season."""
     df = team_season[team_season["season"] == season].copy()
-    lim = max(df["points"].max(), df["expected_points"].max()) + 6
+
+    # Tight, square axes so the 45-degree "met expectation" line is a true
+    # diagonal and the points fill the plot instead of hugging a corner.
+    both = pd.concat([df["points"], df["expected_points"]])
+    lo, hi = both.min() - 5, both.max() + 5
+
+    # Label only the 3 biggest over- and under-performers; the rest stay on
+    # hover so the mid-table doesn't collapse into an unreadable pile of names.
+    ranked = df.sort_values("points_vs_expected")
+    label_teams = set(ranked.head(3)["team"]) | set(ranked.tail(3)["team"])
+    df["label"] = df["team"].where(df["team"].isin(label_teams), "")
 
     fig = px.scatter(
-        df, x="expected_points", y="points", text="team",
+        df, x="expected_points", y="points", text="label",
         color="points_vs_expected", color_continuous_scale="RdBu",
-        color_continuous_midpoint=0,
+        color_continuous_midpoint=0, custom_data=["team", "points_vs_expected"],
         labels={
             "expected_points": "Expected points (from bookmaker odds)",
             "points": "Actual points",
             "points_vs_expected": "Pts vs odds",
         },
     )
+    fig.update_traces(
+        textposition="top center",
+        marker=dict(size=12, line=dict(width=1, color="#374151")),
+        hovertemplate=(
+            "<b>%{customdata[0]}</b><br>Expected %{x:.1f} pts · "
+            "Actual %{y:.0f} pts<br>%{customdata[1]:+.1f} vs odds<extra></extra>"
+        ),
+        selector=dict(mode="markers+text"),
+    )
     fig.add_trace(
         go.Scatter(
-            x=[0, lim], y=[0, lim], mode="lines", name="Met expectation",
+            x=[lo, hi], y=[lo, hi], mode="lines", name="Met expectation",
             line=dict(color="#9ca3af", dash="dash"), hoverinfo="skip", showlegend=False,
         )
     )
-    fig.update_traces(textposition="top center", marker=dict(size=11), selector=dict(mode="markers+text"))
+    fig.add_annotation(
+        x=hi, y=hi, text="met expectation", showarrow=False,
+        xanchor="right", yanchor="bottom", font=dict(size=11, color="#6b7280"),
+    )
     fig.update_layout(
         margin=dict(t=30, b=10, l=10, r=10), height=460,
-        xaxis_range=[0, lim], yaxis_range=[0, lim],
+        xaxis_range=[lo, hi], yaxis_range=[lo, hi], coloraxis_showscale=False,
     )
+    fig.update_yaxes(scaleanchor="x", scaleratio=1)
     return fig
 
 
