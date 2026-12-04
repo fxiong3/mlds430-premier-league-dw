@@ -12,10 +12,23 @@ import plotly.graph_objects as go
 HOME, DRAW, AWAY = "#2563eb", "#9ca3af", "#dc2626"
 
 
-def win_rate_by_season(matches: pd.DataFrame, highlight_season: str | None = None) -> go.Figure:
-    """Line chart: home / draw / away win share per season (home-advantage trend)."""
+def win_rate_by_season(
+    matches: pd.DataFrame,
+    highlight_season: str | None = None,
+    complete: set[str] | None = None,
+) -> go.Figure:
+    """Line chart: home / draw / away win share per season (home-advantage trend).
+
+    ``complete`` is the set of fully-played seasons; any season not in it is an
+    in-progress one and is drawn with an open marker + "in progress" note so a
+    partial data point isn't read as a full season.
+    """
     grp = matches.groupby("season")["result"].value_counts(normalize=True).unstack(fill_value=0)
     grp = (grp * 100).reset_index().sort_values("season")
+    season_list = list(grp["season"])
+    complete = set(complete) if complete is not None else set(season_list)
+    symbols = ["circle" if s in complete else "circle-open" for s in season_list]
+    sizes = [7 if s in complete else 11 for s in season_list]
 
     fig = go.Figure()
     for code, name, color in [("H", "Home win", HOME), ("D", "Draw", DRAW), ("A", "Away win", AWAY)]:
@@ -23,8 +36,15 @@ def win_rate_by_season(matches: pd.DataFrame, highlight_season: str | None = Non
             fig.add_trace(
                 go.Scatter(
                     x=grp["season"], y=grp[code], name=name, mode="lines+markers",
-                    line=dict(color=color, width=3), marker=dict(size=7),
+                    line=dict(color=color, width=3),
+                    marker=dict(size=sizes, symbol=symbols, line=dict(width=1.5, color=color)),
                 )
+            )
+    for s in season_list:
+        if s not in complete:
+            fig.add_annotation(
+                x=s, yref="paper", y=1.0, yshift=-2, text="in progress",
+                showarrow=False, font=dict(size=10, color="#b45309"),
             )
     # Call out the 2020-21 "no fans" season if present.
     if "2020-21" in set(grp["season"]):

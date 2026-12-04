@@ -44,7 +44,9 @@ deduped as (
 )
 
 select
-    md5(concat_ws('|', season, cast(match_date as varchar), home_team, away_team)) as match_id,
+    -- coalesce the date so the key is NULL-safe and identical on DuckDB and
+    -- Snowflake (Snowflake's CONCAT_WS returns NULL if any arg is NULL).
+    md5(concat_ws('|', season, coalesce(cast(match_date as varchar), ''), home_team, away_team)) as match_id,
     season,
     match_date,
     home_team,
@@ -66,4 +68,7 @@ select
     odds_draw,
     odds_away
 from deduped
+-- keep one row per natural key, and drop rows whose date failed to parse (so
+-- downstream grain and the not_null(match_date) test hold on both engines)
 where _rn = 1
+  and match_date is not null

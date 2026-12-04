@@ -112,11 +112,24 @@ def main() -> None:
 
     # ---- Chart 1: home advantage over time ---------------------------------
     st.subheader("1 · How big is home advantage — and did it vanish without fans?")
-    st.markdown(
-        "Share of home / draw / away results per season. **2020-21** is the clear "
-        "outlier — the only season where away wins outnumber home wins."
+    # Derive the headline claim from the data (don't hard-code it): which
+    # complete seasons actually had more away wins than home wins?
+    res_share = matches.groupby(["season", "result"]).size().unstack(fill_value=0)
+    away_ahead = sorted(
+        s for s in res_share.index
+        if s in complete and res_share.loc[s].get("A", 0) > res_share.loc[s].get("H", 0)
     )
-    st.plotly_chart(charts.win_rate_by_season(matches, season), use_container_width=True)
+    if len(away_ahead) == 1:
+        claim = f"**{away_ahead[0]}** is the only complete season where away wins outnumber home wins."
+    elif away_ahead:
+        claim = f"Away wins outnumber home wins in **{', '.join(away_ahead)}**."
+    else:
+        claim = "Home wins outnumber away wins in every complete season."
+    st.markdown("Share of home / draw / away results per season. " + claim)
+    st.plotly_chart(
+        charts.win_rate_by_season(matches, season, complete=complete),
+        use_container_width=True,
+    )
 
     # ---- Charts 2 & 3 ------------------------------------------------------
     left, right = st.columns(2)

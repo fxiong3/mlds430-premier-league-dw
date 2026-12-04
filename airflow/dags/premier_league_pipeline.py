@@ -74,14 +74,34 @@ def _verify() -> None:
     schema = os.environ.get("SNOWFLAKE_SCHEMA", "ANALYTICS")
     conn = connect()
     try:
-        rows = conn.cursor().execute(
-            f"SELECT count(*) FROM {database}.{schema}.FCT_TEAM_SEASON"
-        ).fetchone()[0]
+        # Coverage check: every season except the most recent (which may be in
+        # progress) must have 20 teams that each played 38 games. This catches a
+        # silently dropped or partial season that a plain count(*) would miss.
+        coverage = conn.cursor().execute(
+            f"""
+            SELECT season, count(*) AS teams, min(matches_played) AS min_gp
+            FROM {database}.{schema}.FCT_TEAM_SEASON
+            GROUP BY season ORDER BY season
+            """
+        ).fetchall()
     finally:
         conn.close()
-    if not rows:
+
+    if not coverage:
         raise ValueError("fct_team_season is empty - pipeline produced no data.")
-    print(f"Verification OK: fct_team_season has {rows} rows.")
+
+    latest = coverage[-1][0]
+    incomplete = [
+        (season, teams, min_gp)
+        for season, teams, min_gp in coverage
+        if season != latest and (teams != 20 or min_gp != 38)
+    ]
+    if incomplete:
+        raise ValueError(
+            "fct_team_season has incomplete non-latest seasons "
+            f"(expected 20 teams x 38 games): {incomplete}"
+        )
+    print(f"Verification OK: {len(coverage)} seasons, latest in progress = {latest}.")
 
 
 with DAG(

@@ -80,15 +80,24 @@ def fetch_season(code: str, label: str) -> pd.DataFrame | None:
     try:
         resp = requests.get(url, timeout=REQUEST_TIMEOUT)
     except requests.RequestException as error:
-        logger.warning("Season %s: request failed (%s) - skipping", label, error)
-        return None
+        # Fail loud: a transient network error must NOT silently drop a season
+        # (that would leave the warehouse missing a year with a green run).
+        # Raising lets the caller / Airflow retry handle it.
+        raise RuntimeError(
+            f"Season {label}: download failed ({error}). Aborting instead of "
+            "dropping the season."
+        ) from error
 
     if resp.status_code == 404:
+        # Only a genuine 404 is skippable: the newest season may not be
+        # published yet. Everything else is a real failure.
         logger.info("Season %s: not published yet (404) - skipping", label)
         return None
     if not resp.ok:
-        logger.warning("Season %s: HTTP %s - skipping", label, resp.status_code)
-        return None
+        raise RuntimeError(
+            f"Season {label}: HTTP {resp.status_code} from {url}. Aborting "
+            "instead of dropping the season."
+        )
 
     # football-data files are latin-1 and occasionally have trailing blank rows.
     raw = pd.read_csv(

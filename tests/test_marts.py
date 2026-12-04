@@ -43,11 +43,12 @@ def test_implied_probabilities_sum_to_one(con):
 
 
 def test_points_vs_expected_is_consistent(con):
-    # points - expected_points should equal points_vs_expected per team-season.
+    # points_with_odds - expected_points should equal points_vs_expected (both
+    # measured over the matches that had odds) per team-season.
     bad = con.execute(
         """
         SELECT count(*) FROM main.fct_team_season
-        WHERE abs((points - expected_points) - points_vs_expected) > 1e-6
+        WHERE abs((points_with_odds - expected_points) - points_vs_expected) > 1e-6
         """
     ).fetchone()[0]
     assert bad == 0

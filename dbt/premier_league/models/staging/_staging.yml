@@ -12,6 +12,10 @@ models:
       - name: season
         data_tests:
           - not_null
+      - name: match_date
+        description: "Match date (ISO). Rows with an unparseable date are dropped in staging."
+        data_tests:
+          - not_null
       - name: result
         description: "Full-time result from the home team's perspective."
         data_tests:
@@ -24,3 +28,20 @@ models:
       - name: away_team
         data_tests:
           - not_null
+      # Odds are usually present but occasionally blank in the source; warn (not
+      # error) so a missing price is visible without failing the whole build.
+      - name: odds_home
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: odds_draw
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: odds_away
+        data_tests:
+          - not_null:
+              config:
+                severity: warn

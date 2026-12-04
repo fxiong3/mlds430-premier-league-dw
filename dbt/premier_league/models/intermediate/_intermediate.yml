@@ -22,3 +22,9 @@ models:
           - not_null
           - accepted_values:
               values: [0, 1, 3]
+      - name: expected_points
+        description: "Odds-implied expected points; NULL when the match had no odds."
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
