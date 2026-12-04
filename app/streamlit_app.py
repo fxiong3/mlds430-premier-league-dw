@@ -78,18 +78,27 @@ def main() -> None:
     top_over = season_teams.sort_values("points_vs_expected", ascending=False).iloc[0]
     best_finish = season_teams.sort_values("goals_per_shot_on_target", ascending=False).iloc[0]
 
+    # Baseline = average home-win % across complete seasons other than 2020-21.
+    other_complete = [s for s in home_share.index if s in complete and s != "2020-21"]
+    baseline = home_share[other_complete].mean() if other_complete else None
+
     c1, c2, c3, c4 = st.columns(4)
     if "2020-21" in home_share.index:
-        others = home_share[[s for s in home_share.index if s in complete and s != "2020-21"]]
-        baseline = others.mean()
+        delta = (
+            f"{home_share['2020-21'] - baseline:+.1f} pp vs other seasons"
+            if baseline is not None
+            else None
+        )
         c1.metric(
             "Home win % — 2020-21 (no fans)", f"{home_share['2020-21']:.1f}%",
-            delta=f"{home_share['2020-21'] - baseline:+.1f} pts vs other seasons",
-            delta_color="off",
+            delta=delta, delta_color="off",
         )
     else:
-        c1.metric(f"Home win % ({season})", f"{home_pct:.1f}%")
-    c2.metric(f"Home win % — {season}", f"{home_pct:.1f}%")
+        # No 2020-21 in the warehouse — fall back to the long-run average.
+        complete_avg = home_share[[s for s in home_share.index if s in complete]].mean()
+        c1.metric("Home win % — complete-season avg", f"{complete_avg:.1f}%")
+    sel_delta = f"{home_pct - baseline:+.1f} pp vs avg" if baseline is not None else None
+    c2.metric(f"Home win % — {season}", f"{home_pct:.1f}%", delta=sel_delta, delta_color="off")
     c3.metric(
         "Beat the odds most", top_over["team"],
         f"{top_over['points_vs_expected']:+.1f} pts vs odds", delta_color="off",

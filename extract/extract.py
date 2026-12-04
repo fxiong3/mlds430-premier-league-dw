@@ -9,7 +9,7 @@ mixed-format match date to ISO ``YYYY-MM-DD``, and writes a single tidy raw CSV.
 
 The output file is the hand-off point to the warehouse:
     - ``load/load_snowflake.py`` loads it into Snowflake ``RAW.MATCHES`` (prod)
-    - the dbt DuckDB dev target reads it directly as an external source (dev)
+    - ``load/load_duckdb.py`` loads it into the local DuckDB dev warehouse (dev)
 
 Run:
     python extract/extract.py                 # 2015-16 -> current season
