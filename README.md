@@ -2,8 +2,10 @@
 
 **Feng Xiong** · End-to-end data pipeline: *extract → load → transform → visualize*
 
-A portfolio-grade analytics pipeline over **11+ seasons of English Premier League
-matches** (2015‑16 to the current season). It pulls match-level data directly from
+**Demo video:** _link to be added_
+
+A portfolio-grade analytics pipeline over **12 seasons of English Premier League
+matches** (2015‑16 to the current season — 11 complete plus the current one in progress). It pulls match-level data directly from
 a public source with Python, lands it in **Snowflake**, transforms it with **dbt**
 (5 models + 23 tests), and serves an interactive **Streamlit** dashboard. An
 optional **Airflow** DAG orchestrates the whole thing weekly.
